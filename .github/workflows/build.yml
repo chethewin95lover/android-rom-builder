@@ -74,7 +74,17 @@ jobs:
           rm -rf .repo
           df -h /
 
-      - name: Build ROM
+      - name: 🧠 Create 16GB Swap File (Virtual RAM)
+        run: |
+          echo "Creating swap file to prevent out-of-memory crashes..."
+          sudo fallocate -l 16G /swapfile
+          sudo chmod 600 /swapfile
+          sudo mkswap /swapfile
+          sudo swapon /swapfile
+          echo "Swap memory is now active:"
+          free -h
+
+      - name: Build ROM (Aggressively Slowed Down)
         run: |
           source build/envsetup.sh
           lunch ${{ github.event.inputs.target }}-${{ github.event.inputs.variant }}
@@ -82,7 +92,11 @@ jobs:
           # Disable ccache to save space
           export USE_CCACHE=0
           
-          make bacon -j$(nproc)
+          # Limit Java Heap size to prevent Java from hogging all RAM
+          export _JAVA_OPTIONS="-Xmx4g"
+          
+          # Use ONLY 2 parallel jobs instead of 4 to keep memory usage low
+          make bacon -j2
 
       - name: Upload ROM Artifact
         uses: actions/upload-artifact@v4
