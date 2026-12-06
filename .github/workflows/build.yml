@@ -31,15 +31,9 @@ jobs:
 
       - name: Extra Manual Cleanup
         run: |
-          echo "Before cleanup:"
-          df -h /
-          # Remove the pre-installed Android SDK (we don't need it for compiling AOSP)
           sudo rm -rf /usr/local/lib/android
-          # Remove CodeQL toolcache
           sudo rm -rf /opt/hostedtoolcache/CodeQL
-          # Clean apt cache
           sudo apt-get clean
-          echo "After cleanup:"
           df -h /
 
       - name: Install Dependencies
@@ -54,18 +48,16 @@ jobs:
           chmod a+x ~/bin/repo
           echo "$HOME/bin" >> $GITHUB_PATH
 
-      - name: Sync Source Code (Shallow)
+      - name: Sync Source Code
         run: |
           git config --global user.name "GitHub Actions"
           git config --global user.email "actions@github.com"
           
-          # Shallow sync: only download the latest commit, not the entire history
           repo init -u https://github.com/crdroidandroid/android.git -b 14.0 --git-lfs --depth=1
           
           mkdir -p .repo/local_manifests
           cp local_manifest.xml .repo/local_manifests/local_manifest.xml
           
-          # Sync with limited jobs to reduce memory pressure
           repo sync -c -j$(nproc) --force-sync --no-clone-bundle --no-tags
 
       - name: Apply Exynos 7420 Patches
@@ -76,30 +68,21 @@ jobs:
           ./apply.sh
           cd ..
 
+      - name: 🪄 DELETE .repo to save space
+        run: |
+          echo "Deleting .repo folder to free up massive space..."
+          rm -rf .repo
+          df -h /
+
       - name: Build ROM
         run: |
           source build/envsetup.sh
           lunch ${{ github.event.inputs.target }}-${{ github.event.inputs.variant }}
           
-          # Disable ccache to save disk space during the build
+          # Disable ccache to save space
           export USE_CCACHE=0
           
-          # Build with all CPU cores, but this will use more memory. 
-          # If the runner crashes due to out-of-memory, reduce the number after -j.
           make bacon -j$(nproc)
-          
-          echo "Build finished. Checking disk space:"
-          df -h /
-
-      - name: Cleanup Build Artifacts (Optional)
-        run: |
-          # Remove the massive .repo folder if it exists (it's not needed after the build)
-          rm -rf .repo
-          # Remove the out directory's intermediate files, keep only the final zip
-          # (This is risky if the zip isn't in the expected place, but saves a lot of space)
-          # You can uncomment the next line if you are sure about the output path.
-          # find out/target/product -name "*.zip" -exec cp {} ./final_rom.zip \;
-          # rm -rf out
 
       - name: Upload ROM Artifact
         uses: actions/upload-artifact@v4
