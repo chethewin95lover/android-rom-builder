@@ -18,12 +18,16 @@ jobs:
       - name: Checkout Repository
         uses: actions/checkout@v4
 
-      - name: Free Disk Space
-        run: |
-          sudo rm -rf /usr/share/dotnet
-          sudo rm -rf /opt/ghc
-          sudo rm -rf "/usr/local/share/boost"
-          sudo rm -rf "$AGENT_TOOLSDIRECTORY"
+      - name: Free Disk Space (Ultimate)
+        uses: jlumbroso/free-disk-space@main
+        with:
+          tool-cache: true
+          android: true
+          dotnet: true
+          haskell: true
+          large-packages: true
+          docker-images: true
+          swap-storage: true
 
       - name: Install Dependencies
         run: |
@@ -42,19 +46,15 @@ jobs:
           git config --global user.name "GitHub Actions"
           git config --global user.email "actions@github.com"
           
-          # Initialize crDroid Android 14
           repo init -u https://github.com/crdroidandroid/android.git -b 14.0 --git-lfs
           
-          # Copy your local manifest (make sure local_manifest.xml is in your repo root)
           mkdir -p .repo/local_manifests
           cp local_manifest.xml .repo/local_manifests/local_manifest.xml
           
-          # Sync the massive source code
           repo sync -c -j$(nproc) --force-sync --no-clone-bundle --no-tags
 
       - name: Apply Exynos 7420 Patches
         run: |
-          # These patches are REQUIRED for the S6 Edge+ to boot modern Android
           git clone https://github.com/samsungexynos7420/7420_patches -b lineage-21
           cd 7420_patches
           chmod +x apply.sh
