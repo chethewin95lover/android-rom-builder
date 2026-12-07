@@ -18,22 +18,31 @@ jobs:
       - name: Checkout Repository
         uses: actions/checkout@v4
 
-      - name: Free Disk Space (Ultimate)
-        uses: jlumbroso/free-disk-space@main
-        with:
-          tool-cache: true
-          android: true
-          dotnet: true
-          haskell: true
-          large-packages: true
-          docker-images: true
-          swap-storage: true
-
-      - name: Extra Manual Cleanup
+      - name: Absolute Maximum Disk Cleanup
         run: |
+          echo "=== Disk before cleanup ==="
+          df -h /
+          
+          # Remove large pre-installed toolchains and SDKs
           sudo rm -rf /usr/local/lib/android
-          sudo rm -rf /opt/hostedtoolcache/CodeQL
+          sudo rm -rf /usr/share/dotnet
+          sudo rm -rf /opt/ghc
+          sudo rm -rf /opt/hostedtoolcache
+          sudo rm -rf /usr/local/share/boost
+          sudo rm -rf /usr/local/share/chromium
+          
+          # Remove Docker images and build cache
+          sudo docker system prune -af
+          sudo docker image prune -a -f
+          
+          # Clear APT cache
           sudo apt-get clean
+          
+          # Remove swap (we will create our own later)
+          sudo swapoff -a || true
+          sudo rm -f /swapfile || true
+          
+          echo "=== Disk after cleanup ==="
           df -h /
 
       - name: Install Dependencies
@@ -48,12 +57,13 @@ jobs:
           chmod a+x ~/bin/repo
           echo "$HOME/bin" >> $GITHUB_PATH
 
-      - name: Sync Source Code
+      - name: Sync Source Code (Ultra Lightweight)
         run: |
           git config --global user.name "GitHub Actions"
           git config --global user.email "actions@github.com"
           
-          repo init -u https://github.com/crdroidandroid/android.git -b 14.0 --git-lfs --depth=1
+          # Added --partial-clone and --clone-filter to skip huge unnecessary files
+          repo init -u https://github.com/crdroidandroid/android.git -b 14.0 --git-lfs --depth=1 --partial-clone --clone-filter=blob:none
           
           mkdir -p .repo/local_manifests
           cp local_manifest.xml .repo/local_manifests/local_manifest.xml
@@ -70,18 +80,17 @@ jobs:
 
       - name: 🪄 DELETE .repo to save space
         run: |
-          echo "Deleting .repo folder to free up massive space..."
+          echo "Deleting .repo folder..."
           rm -rf .repo
           df -h /
 
-      - name: 🧠 Create 16GB Swap File (Virtual RAM)
+      - name: 🧠 Create 16GB Swap File
         run: |
-          echo "Creating swap file to prevent out-of-memory crashes..."
+          echo "Creating swap file..."
           sudo fallocate -l 16G /swapfile
           sudo chmod 600 /swapfile
           sudo mkswap /swapfile
           sudo swapon /swapfile
-          echo "Swap memory is now active:"
           free -h
 
       - name: Build ROM (Aggressively Slowed Down)
@@ -89,13 +98,10 @@ jobs:
           source build/envsetup.sh
           lunch ${{ github.event.inputs.target }}-${{ github.event.inputs.variant }}
           
-          # Disable ccache to save space
           export USE_CCACHE=0
-          
-          # Limit Java Heap size to prevent Java from hogging all RAM
           export _JAVA_OPTIONS="-Xmx4g"
           
-          # Use ONLY 2 parallel jobs instead of 4 to keep memory usage low
+          # -j2 limits CPU usage, which limits memory usage
           make bacon -j2
 
       - name: Upload ROM Artifact
